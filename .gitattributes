@@ -1,0 +1,3 @@
+# Preserve bytes used by the benchmark source hashes.
+datasets/** -text
+prompts.json text eol=lf

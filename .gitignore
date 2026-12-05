@@ -1,0 +1,11 @@
+# Local run artifacts and external baseline checkouts
+/results/
+/vendor/
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+.env
