@@ -2,6 +2,8 @@
 
 This repository contains the evaluation pipeline and experimental results for Agora, a multi-agent requirements engineering platform that uses stakeholder conversations and a temporal knowledge graph to produce software requirements specifications (SRS). It evaluates Agora, its ablations and baseline systems on actor and use-case modelling, SRS generation and requirements elicitation. The platform implementation is available in the [original Agora repository](https://github.com/tamB2203579/sdlc-simulation-platform).
 
+Agora is compared with three baselines: MetaGPT, iReDev, and Agent4RE. See the [README file in vendor](vendor/README.md) to know the setup.
+
 ## Datasets
 
 - **5-RMC (Five Requirement Modeling Cases)** contains five classic requirements modelling cases with requirements descriptions and reference modelling elements, used here to evaluate actor and use-case Precision, Recall and F1. Source: [UCD-LLM repository](https://github.com/UCD-LLM/UCD-LLM).

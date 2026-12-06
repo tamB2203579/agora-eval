@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import os
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import mkdtemp
 import subprocess
 import sys
 import time
@@ -58,6 +58,13 @@ def environment_identity(system):
     return json.loads(subprocess.check_output([interpreter(system), "-c", code], text=True, encoding="utf-8"))
 
 
+def create_workspace(result_path):
+    """Keep every attempt's backend data and logs alongside its eval results."""
+    artifacts = result_path.resolve().parent.parent / "artifacts"
+    artifacts.mkdir(parents=True, exist_ok=True)
+    return Path(mkdtemp(prefix=result_path.stem + "-", dir=artifacts))
+
+
 def generate_cases(args, cases):
     import psutil
     systems = args.systems or list(dict.fromkeys(s for c in cases for s in TASK_SYSTEMS[c["task"]]))
@@ -108,40 +115,40 @@ def generate_cases(args, cases):
         started = time.perf_counter()
         env = {**os.environ, "PYTHONPATH": os.pathsep.join((str(ROOT), str(BACKEND))),
                "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONHASHSEED": str(args.seed)}
-        with TemporaryDirectory(prefix="agora-eval-") as temporary:
-            work = Path(temporary)
-            request = {**config, "fingerprint": fingerprint, "result_path": str(path.resolve())}
-            save_json(work / "request.json", request)
-            error = None
-            try:
-                with (work / "worker.log").open("w", encoding="utf-8") as log:
-                    process = subprocess.Popen([interpreter(config["system"]), "-u", str(EVAL / "worker.py"),
-                                                str(work / "request.json")],
-                                               cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
-                    try:
-                        process.wait(timeout=args.timeout)
-                    except subprocess.TimeoutExpired:
-                        parent = psutil.Process(process.pid)
-                        for child in parent.children(recursive=True):
-                            try:
-                                child.kill()
-                            except psutil.NoSuchProcess:
-                                pass
-                        process.kill()
-                        process.wait()
-                        raise TimeoutError(f"Worker exceeded {args.timeout}s")
-            except Exception as exc:
-                error = str(exc)
-            with locked(path):
-                record = read_json(path)
-                result = record["generation"]
-                if error or result["status"] == "running":
-                    result.update(status="failed", error=error or "Worker exited without completing the case")
-                    if (work / "worker.log").exists():
-                        result["worker_error"] = (work / "worker.log").read_text(encoding="utf-8")[-2000:]
-                result.setdefault("telemetry", {})["latency_seconds"] = time.perf_counter() - started
-                result.pop("owner_pid", None)
-                save_json(path, record)
+        work = create_workspace(path)
+        request = {**config, "fingerprint": fingerprint, "result_path": str(path.resolve())}
+        save_json(work / "request.json", request)
+        error = None
+        try:
+            with (work / "worker.log").open("w", encoding="utf-8") as log:
+                process = subprocess.Popen([interpreter(config["system"]), "-u", str(EVAL / "worker.py"),
+                                            str(work / "request.json")],
+                                           cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+                try:
+                    process.wait(timeout=args.timeout)
+                except subprocess.TimeoutExpired:
+                    parent = psutil.Process(process.pid)
+                    for child in parent.children(recursive=True):
+                        try:
+                            child.kill()
+                        except psutil.NoSuchProcess:
+                            pass
+                    process.kill()
+                    process.wait()
+                    raise TimeoutError(f"Worker exceeded {args.timeout}s")
+        except Exception as exc:
+            error = str(exc)
+        with locked(path):
+            record = read_json(path)
+            result = record["generation"]
+            result["artifacts_path"] = str(work)
+            if error or result["status"] == "running":
+                result.update(status="failed", error=error or "Worker exited without completing the case")
+                if (work / "worker.log").exists():
+                    result["worker_error"] = (work / "worker.log").read_text(encoding="utf-8")[-2000:]
+            result.setdefault("telemetry", {})["latency_seconds"] = time.perf_counter() - started
+            result.pop("owner_pid", None)
+            save_json(path, record)
         export_scores(args.run_dir)
         print(f"{result['status'].upper()} {config['system']} {config['case']['case_id']}", flush=True)
         return result["status"]

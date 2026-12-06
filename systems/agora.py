@@ -134,12 +134,26 @@ Conversation:
         await env.close()
 
 
+def configure_storage(work):
+    """Bind all backend stores to this isolated eval attempt, even after imports."""
+    from app.config import Config
+    from app.models.project_model import ProjectManager
+    from app.models.simulation_model import SimulationManager
+    from app.models.report_model import ReportManager
+
+    root = Path(work).resolve() / "data"
+    Config.UPLOAD_FOLDER = str(root)
+    Config.OASIS_SIMULATION_DATA_DIR = str(root / "simulations")
+    ProjectManager.PROJECTS_DIR = str(root / "projects")
+    SimulationManager.SIMULATIONS_DIR = str(root / "simulations")
+    ReportManager.REPORTS_DIR = str(root / "reports")
+
+
 def run_agora(case, gateway, work, system, rounds=10):
     from app.config import Config
     # app.config loads .env with override=True. Set the experiment settings AFTER that import.
     Config.LLM_BASE_URL, Config.LLM_API_KEY, Config.LLM_MODEL_NAME = gateway.url, "eval-loopback", GENERATION_MODEL
-    Config.UPLOAD_FOLDER = str(work / "uploads")
-    Config.OASIS_SIMULATION_DATA_DIR = str(work / "uploads" / "simulations")
+    configure_storage(work)
     from app.models.project_model import ProjectManager
     from app.models.simulation_model import SimulationManager
     from app.services.meeting.engine import MeetingRun, build_graph_services

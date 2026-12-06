@@ -1,6 +1,9 @@
-# Local run artifacts and external baseline checkouts
 /results/
-/vendor/
+/artifacts/
+/vendor/**
+!/vendor/README.md
+!/vendor/*/
+!/vendor/*/.gitkeep
 __pycache__/
 *.py[cod]
 .venv/
